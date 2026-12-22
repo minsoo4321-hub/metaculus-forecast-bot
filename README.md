@@ -4,7 +4,7 @@ An automated forecasting bot for the [Metaculus FutureEval](https://www.metaculu
 
 Metaculus의 봇 대회(시즌 본 대회와 2주짜리 MiniBench)에 올라오는 질문을 찾아, AI 모델에게 여러 번 물어 가운데값을 내는 봇입니다.
 
-**지금 상태:** 공식 시험장(점수와 상관없는 연습용 대회)에서 다섯 종류의 질문 10개에 예측을 내는 것을 확인했습니다(2026년 12월 22일). 예약 실행은 아직 꺼 두었습니다.
+**지금 상태:** 공식 시험장(점수와 상관없는 연습용 대회)에서 다섯 종류의 질문 10개에 예측을 내는 것을 확인했습니다(2026년 12월 22일). 저장소가 공개인 동안 10분마다 새 질문을 확인합니다.
 
 ## 어떻게 동작하나
 
@@ -40,7 +40,7 @@ Metaculus의 봇 대회(시즌 본 대회와 2주짜리 MiniBench)에 올라오�
 | `OPENROUTER_SPONSORED_KEY` | 주최 측이 지원한 키 | 선택 |
 | `ASKNEWS_CLIENT_ID`, `ASKNEWS_SECRET` | 뉴스 검색 | 선택 |
 
-그다음 Actions → metaculus-bot → Run workflow를 누릅니다. `test_area`를 켜 두면 점수와 상관없는 공식 시험장에만 냅니다. 확인이 끝나면 `.github/workflows/metaculus-bot.yml`에서 `schedule`의 주석을 풉니다.
+그다음 Actions → metaculus-bot → Run workflow를 누릅니다. `test_area`를 켜 두면 점수와 상관없는 공식 시험장에만 냅니다. 예약 실행은 저장소가 공개일 때만 돌고, 비공개에서는 건너뜁니다.
 
 ## 시험
 

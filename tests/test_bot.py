@@ -305,6 +305,12 @@ class 예약_실행_파일(unittest.TestCase):
             if "requirements.txt" in str(step.get("run")) or "setup-python" in str(step.get("uses")):
                 self.assertEqual(step["if"], "steps.check.outputs.run == 'true'")
 
+    def test_예약_실행은_공개_저장소에서만_돎(self):
+        import yaml
+
+        self.assertEqual(yaml.safe_load(self.text)["jobs"]["bot"]["if"],
+                         "github.event_name != 'schedule' || github.repository_visibility == 'public'")
+
     def test_유료_열쇠는_넘기지_않음(self):
         for name in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "PERPLEXITY_API_KEY", "EXA_API_KEY"):
             self.assertNotIn(name, self.text)

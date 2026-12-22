@@ -39,7 +39,6 @@ jobs:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       BOT_TEST_AREA: ${{ inputs.test_area }}
       PYTHONIOENCODING: utf-8
-      REPO_VISIBILITY: ${{ github.repository_visibility }}
     steps:
       - uses: actions/checkout@v5
         with:
