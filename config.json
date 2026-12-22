@@ -1,0 +1,44 @@
+{
+  "tournaments": [
+    {"id": "minibench", "name": "MiniBench"},
+    {"id": 33121, "name": "2026 가을 시즌 본 대회", "ends": "2027-01-06"}
+  ],
+  "test_tournament": {"id": "bot-testing-area", "name": "공식 시험장"},
+
+  "allow_paid_models": false,
+  "no_card_confirmed": {"groq": false, "gemini": false},
+
+  "models": {
+    "sponsored": {
+      "forecast": ["openrouter/anthropic/claude-opus-5.5", "metaculus/gpt-6-sol"],
+      "parse": ["openrouter/anthropic/claude-haiku-5.5", "metaculus/gpt-6-luna"],
+      "research": ["metaculus/gpt-5-search-api"]
+    },
+    "free": {
+      "forecast": [
+        "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+        "openrouter/openai/gpt-oss-120b:free",
+        "openrouter/openrouter/free",
+        "groq/openai/gpt-oss-120b",
+        "gemini/gemini-3.8-flash"
+      ],
+      "parse": [
+        "openrouter/openai/gpt-oss-120b:free",
+        "openrouter/openrouter/free",
+        "groq/openai/gpt-oss-120b"
+      ],
+      "research": []
+    },
+    "paid": {"forecast": [], "parse": [], "research": []}
+  },
+
+  "predictions_per_question": {"sponsored": 5, "free": 3, "paid": 3},
+  "max_calls_per_day": {"sponsored": 500, "free": 45, "paid": 0},
+  "seconds_between_calls": {"sponsored": 0, "free": 3.5, "paid": 0},
+
+  "model_timeout_seconds": 160,
+  "model_retry_wait_seconds": 20,
+  "dead_model_hours": 6,
+  "metaculus_seconds_between_requests": 3.5,
+  "max_run_minutes": 50
+}

@@ -1,0 +1,4 @@
+.venv/
+.bot_state/
+__pycache__/
+.env

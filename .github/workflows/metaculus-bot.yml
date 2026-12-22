@@ -1,0 +1,76 @@
+# Metaculus 예측 봇 (README.md)
+# - METACULUS_TOKEN 이 없으면 안내만 남기고 성공으로 끝냄
+# - 새 질문이 없으면 패키지를 설치하지 않고 끝냄
+name: metaculus-bot
+
+on:
+  # 시험장에서 한 번 확인한 뒤 아래 두 줄을 풀면 10분마다 돎.
+  # 질문이 3시간만 열려 있고 예약 실행은 자주 빠져서 촘촘하게 잡음. 비공개 저장소에서는 무료 시간이 금방 닳으니 켜지 말 것
+  # schedule:
+  #   - cron: "3,13,23,33,43,53 * * * *"
+  workflow_dispatch:
+    inputs:
+      test_area:
+        description: "공식 시험장(bot-testing-area)에서만 돌려 봄. 처음 한 번 확인용"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# 겹쳐 돌면 같은 질문에 두 번 낼 수 있어서 하나씩만
+concurrency:
+  group: metaculus-bot
+  cancel-in-progress: false
+
+jobs:
+  bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    env:
+      METACULUS_TOKEN: ${{ secrets.METACULUS_TOKEN }}
+      OPENROUTER_SPONSORED_KEY: ${{ secrets.OPENROUTER_SPONSORED_KEY }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      ASKNEWS_CLIENT_ID: ${{ secrets.ASKNEWS_CLIENT_ID }}
+      ASKNEWS_SECRET: ${{ secrets.ASKNEWS_SECRET }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      BOT_TEST_AREA: ${{ inputs.test_area }}
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: 상태 파일 가져오기
+        uses: actions/cache/restore@v5
+        with:
+          path: .bot_state
+          key: metaculus-bot-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: metaculus-bot-
+
+      - name: 새 질문이 있는지 확인
+        id: check
+        run: python3 check.py
+
+      - uses: actions/setup-python@v6
+        if: steps.check.outputs.run == 'true'
+        with:
+          python-version: "3.12"
+
+      - name: 설치
+        if: steps.check.outputs.run == 'true'
+        run: |
+          pip install -q uv==0.11.32
+          uv pip install -q --system -r requirements.txt
+
+      - name: 예측
+        if: steps.check.outputs.run == 'true'
+        run: python bot.py
+
+      - name: 상태 파일 남기기
+        if: always() && steps.check.outputs.save == 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: .bot_state
+          key: metaculus-bot-${{ github.run_id }}-${{ github.run_attempt }}
