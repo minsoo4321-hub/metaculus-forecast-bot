@@ -1,12 +1,14 @@
 # Metaculus 예측 봇 (README.md)
 # - METACULUS_TOKEN 이 없으면 안내만 남기고 성공으로 끝냄
 # - 새 질문이 없으면 패키지를 설치하지 않고 끝냄
+# - 끝나면 tick 환경의 대기 타이머(30분)로 기다린 뒤 스스로 다음 실행을 부름 (tick.py). 기다리는 동안 실행기는 안 켜짐
 name: metaculus-bot
+run-name: ${{ inputs.test_area && '시험장' || '예측' }}
 
 on:
-  # 질문이 3시간만 열려 있고 예약 실행은 자주 빠져서 촘촘하게 잡음
+  # 예비용. 예약은 늦거나 안 걸릴 때가 많아 기대지 않음. 걸리면 끊긴 줄을 다시 이어 줌
   schedule:
-    - cron: "3,13,23,33,43,53 * * * *"
+    - cron: "13,43 * * * *"
   workflow_dispatch:
     inputs:
       test_area:
@@ -17,13 +19,12 @@ on:
 permissions:
   contents: read
 
-# 겹쳐 돌면 같은 질문에 두 번 낼 수 있어서 하나씩만
-concurrency:
-  group: metaculus-bot
-  cancel-in-progress: false
-
 jobs:
   bot:
+    # 겹쳐 돌면 같은 질문에 두 번 낼 수 있어서 하나씩만. 기다리는 30분은 여기에 안 들어감
+    concurrency:
+      group: metaculus-bot
+      queue: max # 차례를 기다리던 실행이 취소되어 메일이 가는 일을 막음
     # 예약 실행은 공개 저장소에서만 돎. 비공개에서는 건너뛰어 무료 시간이 안 닳음
     if: github.event_name != 'schedule' || github.repository_visibility == 'public'
     runs-on: ubuntu-latest
@@ -53,26 +54,77 @@ jobs:
 
       - name: 새 질문이 있는지 확인
         id: check
+        continue-on-error: true # 실패는 아래 '실패 알림'이 하루 한 번만 알림
         run: python3 check.py
 
       - uses: actions/setup-python@v6
+        id: python
+        continue-on-error: true
         if: steps.check.outputs.run == 'true'
         with:
           python-version: "3.12"
 
       - name: 설치
+        id: install
+        continue-on-error: true
         if: steps.check.outputs.run == 'true'
         run: |
           pip install -q uv==0.11.32
           uv pip install -q --system -r requirements.txt
 
       - name: 예측
-        if: steps.check.outputs.run == 'true'
+        id: forecast
+        continue-on-error: true
+        timeout-minutes: 60
+        if: steps.check.outputs.run == 'true' && steps.install.outcome == 'success'
         run: python bot.py
 
+      - name: 실패 알림
+        id: alert
+        env:
+          BOT_OUTCOMES: ${{ steps.check.outcome }} ${{ steps.python.outcome }} ${{ steps.install.outcome }} ${{ steps.forecast.outcome }}
+        run: python3 alert.py
+
       - name: 상태 파일 남기기
-        if: always() && steps.check.outputs.save == 'true'
+        if: always() && (steps.check.outputs.save == 'true' || steps.alert.outputs.fail == 'true')
         uses: actions/cache/save@v5
         with:
           path: .bot_state
           key: metaculus-bot-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: 실패로 끝내기
+        if: steps.alert.outputs.fail == 'true'
+        run: exit 1
+
+  # 봇이 실패해도 이어 감. 사람이 실행을 취소하면 줄도 끊김
+  tick:
+    needs: bot
+    if: ${{ !cancelled() && github.repository_visibility == 'public' && inputs.test_area != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: tick
+      deployment: false # 배포 기록을 안 남김. 대기 타이머는 그대로 걸림
+    permissions: &tick-permissions
+      actions: write
+      contents: read
+    steps: &tick-steps
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: 다음 실행 부르기
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tick.py
+
+  # GitHub 이 잠깐 고장 나 못 불렀으면 타이머만큼 더 기다렸다가 한 번 더 해 봄
+  tick-again:
+    needs: tick
+    if: ${{ !cancelled() && needs.tick.result == 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: tick
+      deployment: false
+    permissions: *tick-permissions
+    steps: *tick-steps

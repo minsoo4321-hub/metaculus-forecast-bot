@@ -300,7 +300,7 @@ class 예약_실행_파일(unittest.TestCase):
         import yaml
 
         job = yaml.safe_load(self.text)["jobs"]["bot"]
-        self.assertIn("concurrency", yaml.safe_load(self.text))
+        self.assertIn("concurrency", job)
         for step in job["steps"]:
             if "requirements.txt" in str(step.get("run")) or "setup-python" in str(step.get("uses")):
                 self.assertEqual(step["if"], "steps.check.outputs.run == 'true'")

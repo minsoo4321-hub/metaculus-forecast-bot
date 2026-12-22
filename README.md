@@ -4,13 +4,14 @@ An automated forecasting bot for the [Metaculus FutureEval](https://www.metaculu
 
 Metaculus의 봇 대회(시즌 본 대회와 2주짜리 MiniBench)에 올라오는 질문을 찾아, AI 모델에게 여러 번 물어 가운데값을 내는 봇입니다.
 
-**지금 상태:** 공식 시험장(점수와 상관없는 연습용 대회)에서 다섯 종류의 질문 10개에 예측을 내는 것을 확인했습니다(2026년 12월 22일). 저장소가 공개인 동안 10분마다 새 질문을 확인합니다.
+**지금 상태:** 공식 시험장(점수와 상관없는 연습용 대회)에서 다섯 종류의 질문 10개에 예측을 내는 것을 확인했습니다(2026년 12월 22일). 저장소가 공개인 동안 약 30분마다 새 질문을 확인하도록 만들었습니다.
 
 ## 어떻게 동작하나
 
 1. **새 질문 확인** (`check.py`): 아직 답하지 않은 질문이 있는지만 봅니다. 없으면 패키지를 설치하지 않고 몇 초 안에 끝납니다.
 2. **예측** (`bot.py`): 뉴스를 찾아본 뒤 모델에게 여러 번 묻고 가운데값을 냅니다. 먼저 닫히는 질문부터 처리합니다.
 3. **제출**: 예측과 근거 글을 함께 보냅니다. 질문 하나가 실패해도 나머지는 계속하고, 실패한 질문은 다음 실행에서 다시 합니다.
+4. **다음 실행 부르기** (`tick.py`): GitHub 환경의 대기 타이머로 30분을 기다린 뒤 같은 작업을 다시 부릅니다. 기다리는 동안 실행기(runner)는 켜지지 않습니다.
 
 모델이 막히거나 한도에 닿으면 다음 모델로 저절로 넘어갑니다.
 
@@ -40,7 +41,21 @@ Metaculus의 봇 대회(시즌 본 대회와 2주짜리 MiniBench)에 올라오�
 | `OPENROUTER_SPONSORED_KEY` | 주최 측이 지원한 키 | 선택 |
 | `ASKNEWS_CLIENT_ID`, `ASKNEWS_SECRET` | 뉴스 검색 | 선택 |
 
-그다음 Actions → metaculus-bot → Run workflow를 누릅니다. `test_area`를 켜 두면 점수와 상관없는 공식 시험장에만 냅니다. 예약 실행은 저장소가 공개일 때만 돌고, 비공개에서는 건너뜁니다.
+그다음 Actions → metaculus-bot → Run workflow를 누릅니다. `test_area`를 켜 두면 점수와 상관없는 공식 시험장에만 냅니다.
+
+### 30분마다 스스로 돌게 하기
+
+GitHub의 예약 실행(`schedule`)은 늦거나 빠질 때가 많아 예비로만 둡니다. 대신 한 번 끝날 때마다 다음 실행을 부릅니다. 처음 한 번만 설정하면 됩니다.
+
+1. `Settings` → `Environments`에서 `tick` 환경을 엽니다. 없으면 `New environment`로 만듭니다.
+2. `Wait timer`를 켜고 `30`을 넣은 뒤 `Save protection rules`를 누릅니다.
+3. `Actions` → `metaculus-bot` → `Run workflow`에서 `test_area`를 끄고 실행합니다.
+
+- 타이머가 꺼져 있으면 다음 실행을 부르지 않고 안내만 남기고 멈춥니다.
+- 실행이 겹치면 가장 늦게 시작한 것만 남아 줄은 늘 하나로 줄어듭니다.
+- 봇이 실패해도 이어지고, 실패 표시는 하루에 한 번만 남깁니다.
+- 무료 계정의 대기 타이머는 공개 저장소에서만 쓸 수 있어, 비공개에서는 이어 부르지 않습니다.
+- 멈추려면 `Actions` → `metaculus-bot`에서 `Disable workflow`를 누르고, 기다리는 실행을 취소합니다.
 
 ## 시험
 
@@ -48,7 +63,7 @@ Python 3.12에서 돌립니다. 진짜 서버는 부르지 않습니다.
 
 ```
 uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -r requirements.txt
-.venv/bin/python -m unittest discover -s tests   # 자동 시험, 약 1분 30초
+.venv/bin/python -m unittest discover -s tests   # 자동 시험, 약 2분 30초
 .venv/bin/python tests/demo.py                   # 처음부터 끝까지 한 번
 ```
 
