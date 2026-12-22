@@ -186,7 +186,10 @@ class FakeServer:
         self.llm_calls.append({"path": path, "model": body["model"], "prompt": prompt, "auth": auth})
         for part, status in self.key_status.items():
             if part in auth:
-                message = "Rate limit exceeded: free-models-per-day" if status == 429 else "흉내 낸 거절"
+                message = "흉내 낸 거절"
+                if status == 429:  # Groq 의 글은 흔히 보이는 모양을 흉내 낸 것. 진짜 응답은 못 봄
+                    message = ("Rate limit reached for model on tokens per day (TPD): Limit 200000"
+                               if path.startswith("/groq") else "Rate limit exceeded: free-models-per-day")
                 return status, {"error": {"message": message, "code": status}}
         if any(title in prompt for title in self.broken_titles):
             return 500, {"error": {"message": "흉내 낸 고장", "code": 500}}

@@ -19,7 +19,7 @@ Metaculus의 봇 대회(시즌 본 대회와 2주짜리 MiniBench)에 올라오�
 
 - `config.json`의 `allow_paid_models`가 `false`인 동안에는 유료 모델을 고르지 않고, 호출 직전에 한 번 더 막습니다.
 - 대회 주최 측이 지원한 사용료와 공식으로 무료인 모델만 씁니다.
-- 하루 호출 횟수에 상한이 있습니다.
+- 하루 호출 횟수에 상한이 있고, 무료 모델은 회사별로 따로 셉니다. `max_calls_per_day`의 `free`는 OpenRouter 몫입니다.
 
 ## 지키는 규정
 
@@ -39,7 +39,8 @@ Metaculus의 봇 대회(시즌 본 대회와 2주짜리 MiniBench)에 올라오�
 | `METACULUS_TOKEN` | 봇 계정의 토큰 | 필요 |
 | `OPENROUTER_API_KEY` | 무료 모델용 키 | 지원받은 사용료가 없으면 필요 |
 | `OPENROUTER_SPONSORED_KEY` | 주최 측이 지원한 키 | 선택 |
-| `ASKNEWS_CLIENT_ID`, `ASKNEWS_SECRET` | 뉴스 검색 | 선택 |
+| `ASKNEWS_CLIENT_ID`, `ASKNEWS_SECRET` | 뉴스 검색 (열쇠가 하나면 `ASKNEWS_API_KEY`) | 선택 |
+| `GROQ_API_KEY` | 무료 모델을 더 쓰기 위한 키. 카드를 등록하지 않은 계정인지 확인하고 `config.json`의 `no_card_confirmed`를 켜야 씁니다 | 선택 |
 
 그다음 Actions → metaculus-bot → Run workflow를 누릅니다. 처음에는 `test_area`를 켜고 돌려 보십시오. 점수와 상관없는 공식 시험장에만 냅니다. 끄면(기본값) 진짜 대회에 냅니다.
 
@@ -63,7 +64,7 @@ Python 3.12에서 돌립니다. 진짜 서버는 부르지 않습니다.
 
 ```
 uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -r requirements.txt
-.venv/bin/python -m unittest discover -s tests   # 자동 시험, 약 2분 30초
+.venv/bin/python -m unittest discover -s tests   # 자동 시험, 약 4분
 .venv/bin/python tests/demo.py                   # 처음부터 끝까지 한 번
 ```
 

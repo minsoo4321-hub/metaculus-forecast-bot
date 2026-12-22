@@ -32,8 +32,9 @@
   },
 
   "predictions_per_question": {"sponsored": 5, "free": 3, "paid": 3},
-  "max_calls_per_day": {"sponsored": 500, "free": 45, "paid": 0},
-  "seconds_between_calls": {"sponsored": 0, "free": 3.5, "paid": 0},
+  "max_calls_per_day": {"sponsored": 500, "free": 45, "groq": 30, "gemini": 0, "paid": 0},
+  "seconds_between_calls": {"sponsored": 0, "free": 3.5, "groq": 45, "paid": 0},
+  "max_prompt_chars": {"groq": 12000},
 
   "model_timeout_seconds": 160,
   "model_retry_wait_seconds": 20,

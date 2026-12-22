@@ -19,7 +19,7 @@ import sys
 import time
 from datetime import datetime, timedelta, timezone
 
-from common import State, key_for, load_config, redact, tier_of, tournaments, usable_models
+from common import State, account_of, key_for, load_config, redact, tier_of, tournaments, usable_models
 
 log = logging.getLogger("bot")
 
@@ -114,7 +114,7 @@ class Models:
         self.config, self.state = config, state
         self.llms: dict[str, GeneralLlm] = {}
         self.pace = asyncio.Lock()
-        self.last_call = 0.0
+        self.last_call: dict[str, float] = {}  # 회사마다 따로
         self.told: set = set()
 
     def tier(self) -> str | None:
@@ -142,7 +142,7 @@ class Models:
         for tier, model in usable_models(self.config, self.state, "forecast"):
             if tier != "sponsored":
                 return
-            self.state.add_call(tier)
+            self.state.add_call(account_of(tier, model))
             try:
                 await self.llm(model).invoke("Reply with the single word OK.")
                 return
@@ -158,23 +158,35 @@ class Models:
             for tier, model in usable_models(self.config, self.state, purpose):
                 if len(errors) >= 4:  # 다 같이 고장 난 날에 하루 한도를 태우지 않게
                     break
-                gap = self.config["seconds_between_calls"][tier]
+                account, gaps = account_of(tier, model), self.config["seconds_between_calls"]
                 async with self.pace:
-                    if self.state.calls_left(self.config, tier) <= 0:
+                    if self.state.calls_left(self.config, account) <= 0:
                         continue
                     if self.state.data["dead"].get(model, 0) > time.time():
                         continue
-                    self.state.add_call(tier)  # 실패한 호출도 한도에서 빠지므로 먼저 셈
-                    await asyncio.sleep(max(0, self.last_call + gap - time.time()))
-                    self.last_call = time.time()
+                    self.state.add_call(account)  # 실패한 호출도 한도에서 빠지므로 먼저 셈
+                    gap = gaps.get(account, gaps[tier])
+                    await asyncio.sleep(max(0, self.last_call.get(account, 0) + gap - time.time()))
+                    self.last_call[account] = time.time()
                 try:
-                    return await self.llm(model).invoke(prompt)
+                    return await self.llm(model).invoke(self.fit(account, prompt))
                 except Exception as error:
                     errors.append(f"{model} {short(error)}")
                     self.note_failure(tier, model, error)
             if attempt == 0 and usable_models(self.config, self.state, purpose):
                 await asyncio.sleep(self.config["model_retry_wait_seconds"])
         raise NoModelLeft(f"{purpose} 에 쓸 모델이 없음. {errors[-3:]}")
+
+    def fit(self, account: str, prompt):
+        """1분 토큰 한도가 작은 회사에는 뉴스를 뒤에서 잘라 보냄. 한도보다 긴 글은 통째로 거절당함."""
+        limit = self.config.get("max_prompt_chars", {}).get(account)
+        if not limit or not isinstance(prompt, str) or len(prompt) <= limit:
+            return prompt
+        news = re.search(r"Your research assistant says:\n(.*\S)\s*\n\s*Today is \d{4}-\d\d-\d\d\.", prompt, re.S)
+        if not news:
+            return prompt
+        keep = max(0, len(news.group(1)) - (len(prompt) - limit))
+        return prompt[:news.start(1) + keep] + prompt[news.end(1):]
 
     def note_failure(self, tier: str, model: str, error: Exception) -> None:
         status = getattr(error, "status_code", None)
@@ -183,20 +195,30 @@ class Models:
         if refused:
             self.state.data["dead"][model] = time.time() + self.config["dead_model_hours"] * 3600
         elif status == 429 and re.search(r"per[- ]day|daily", text):
-            self.state.data["capped"] = self.state.data["day"]
-            if tier == "free" and model.startswith("openrouter/"):  # 한도가 계정 하나로 묶여 있음
-                for _, other in usable_models(self.config, self.state, "forecast"):
-                    if tier_of(other, self.config) == "free" and other.startswith("openrouter/"):
-                        self.state.data["dead"][other] = self.next_utc_day()
-            self.state.data["dead"][model] = self.next_utc_day()
+            if tier == "free":  # 한도가 계정 하나로 묶여 있음. 그 회사만 내일까지 쉼
+                self.state.data["capped"][account_of(tier, model)] = self.state.data["day"]
+            else:
+                self.state.data["dead"][model] = self.next_utc_day()
         if (model, status) not in self.told:  # 같은 까닭은 한 실행에 한 번만 적음
             self.told.add((model, status))
             rest = f", {self.config['dead_model_hours']}시간 동안 안 씀" if refused else ""
             log.info(f"  {model} 실패{rest}: {short(error)}")
 
+    def calls_left(self, tier: str) -> int:
+        """지금 쓸 수 있는 회사들의 남은 횟수를 합친 것."""
+        accounts = {account_of(t, m) for t, m in usable_models(self.config, self.state, "forecast") if t == tier}
+        return sum(self.state.calls_left(self.config, account) for account in accounts)
+
     def capped(self) -> bool:
-        """오늘 무료 한도를 다 썼는지."""
-        return self.state.calls_left(self.config, "free") <= 0 or self.state.data.get("capped") == self.state.data["day"]
+        """오늘 무료 한도를 다 썼는지. 열쇠를 거절한 회사는 빼고 봄 (다 거절했으면 한도 탓이 아님)."""
+        accounts = set()
+        for model in self.config["models"]["free"]["forecast"]:
+            account = account_of("free", model)
+            if tier_of(model, self.config) != "free" or not key_for(model):
+                continue
+            if self.state.data["dead"].get(model, 0) < time.time() and self.config["max_calls_per_day"].get(account, 0):
+                accounts.add(account)
+        return bool(accounts) and not any(self.state.calls_left(self.config, account) for account in accounts)
 
     @staticmethod
     def next_utc_day() -> float:
@@ -374,7 +396,7 @@ def predictions_for(models: Models, tier: str, waiting: int) -> int:
     """질문 하나에 몇 번 물을지. 한도가 모자라면 횟수를 줄여 더 많은 질문에 냄."""
     wanted = models.config["predictions_per_question"][tier]
     calls_each = 3 if tier == "sponsored" else 1
-    left = models.state.calls_left(models.config, tier)
+    left = models.calls_left(tier)
     return max(1, min(wanted, left // (waiting * calls_each)))
 
 

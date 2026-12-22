@@ -59,7 +59,9 @@ class State:
                 self.data = loaded
         except (OSError, ValueError):
             pass
-        for key, empty in (("calls", {}), ("retry", {}), ("dead", {}), ("comments", []), ("alerts", {}), ("seen", [])):
+        if isinstance(self.data.get("capped"), str):  # 옛 상태 파일. OpenRouter 하나만 쓰던 때의 날짜
+            self.data["capped"] = {"free": self.data["capped"]}
+        for key, empty in (("calls", {}), ("capped", {}), ("retry", {}), ("dead", {}), ("comments", []), ("alerts", {}), ("seen", [])):
             if not isinstance(self.data.get(key), type(empty)):
                 self.data[key] = empty
         old = time.time() - 86400
@@ -75,12 +77,18 @@ class State:
         temp.write_text(json.dumps(self.data, ensure_ascii=False), "utf-8")
         temp.replace(self.path)
 
-    # 하루 호출 수
-    def calls_left(self, config: dict, tier: str) -> int:
-        return config["max_calls_per_day"].get(tier, 0) - self.data["calls"].get(tier, 0)
+    # 하루 호출 수. account 는 account_of 가 주는 이름
+    def is_capped(self, account: str) -> bool:
+        """오늘 하루 한도를 다 썼다고 회사가 알려 왔는지."""
+        return self.data["capped"].get(account) == self.data["day"]
 
-    def add_call(self, tier: str) -> None:
-        self.data["calls"][tier] = self.data["calls"].get(tier, 0) + 1
+    def calls_left(self, config: dict, account: str) -> int:
+        if self.is_capped(account):
+            return 0
+        return max(0, config["max_calls_per_day"].get(account, 0) - self.data["calls"].get(account, 0))
+
+    def add_call(self, account: str) -> None:
+        self.data["calls"][account] = self.data["calls"].get(account, 0) + 1
 
     # 실패한 질문은 10분, 20분, 40분, 60분 뒤에 다시 (포기하지 않음)
     def question_failed(self, question_id) -> None:
@@ -117,6 +125,12 @@ def tier_of(model: str, config: dict) -> str:
     return "paid"
 
 
+def account_of(tier: str, model: str) -> str:
+    """하루 호출을 세는 칸. 무료는 회사마다 한도가 따로라 나눠 셈. "free" 칸은 OpenRouter 몫임."""
+    provider = model.split("/")[0]
+    return provider if tier == "free" and provider != "openrouter" else tier
+
+
 def key_for(model: str) -> str | None:
     provider = model.split("/")[0]
     if provider == "openrouter":
@@ -132,10 +146,10 @@ def usable_models(config: dict, state: State, purpose: str) -> list[tuple[str, s
     for tier in TIERS:
         if tier == "paid" and config["allow_paid_models"] is not True:
             continue
-        if state.calls_left(config, tier) <= 0:
-            continue
         for model in config["models"][tier][purpose]:
             if tier_of(model, config) != tier:  # 엉뚱한 칸에 적힌 유료 모델이 새어 나가지 않게
+                continue
+            if state.calls_left(config, account_of(tier, model)) <= 0:
                 continue
             if key_for(model) and state.data["dead"].get(model, 0) < time.time():
                 found.append((tier, model))

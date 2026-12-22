@@ -38,6 +38,7 @@ jobs:
       ASKNEWS_SECRET: ${{ secrets.ASKNEWS_SECRET }}
       GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      ASKNEWS_API_KEY: ${{ secrets.ASKNEWS_API_KEY }} # AskNews 화면에서 열쇠 하나만 줄 때 쓰는 이름
       BOT_TEST_AREA: ${{ inputs.test_area }}
       PYTHONIOENCODING: utf-8
     steps:

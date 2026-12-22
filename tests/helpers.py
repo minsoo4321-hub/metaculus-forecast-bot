@@ -15,6 +15,7 @@ from fake_server import BOT_TOKEN, FakeServer  # noqa: E402
 
 FREE_KEY = "fake-openrouter-free-key-000"
 SPONSORED_KEY = "fake-openrouter-sponsored-key-111"
+GROQ_KEY = "fake-groq-key-444"
 
 
 class Rig:
@@ -37,6 +38,7 @@ class Rig:
             "BOT_STATE_DIR": str(base / "state"), "GITHUB_OUTPUT": str(self.output), "BOT_CHECK_WAIT": "0",
             "METACULUS_API_BASE_URL": f"{self.server.url}/api", "METACULUS_TOKEN": BOT_TOKEN,
             "OPENROUTER_API_BASE": f"{self.server.url}/openrouter/v1",
+            "GROQ_API_BASE": f"{self.server.url}/groq/v1",  # 진짜 Groq 로 안 나가게 늘 넣음
             "OPENROUTER_API_KEY": FREE_KEY, **env,
         }
         self.env = {k: v for k, v in self.env.items() if v is not None}
