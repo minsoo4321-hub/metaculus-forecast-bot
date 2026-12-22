@@ -99,7 +99,7 @@ def decide(github, env, now: float) -> tuple[bool, str]:
         return False, (
             f"::warning::대기 타이머가 안 켜져 있어 여기서 멈춤. {env['GITHUB_SERVER_URL']}/{env['GITHUB_REPOSITORY']}"
             f"/settings/environments 에서 {ENVIRONMENT} 을 열고 Wait timer 에 30 을 넣어 저장한 뒤, "
-            "Actions 에서 test_area 를 끄고 Run workflow 를 누르면 다시 이어짐"
+            "Actions 에서 Run workflow 를 누르면 다시 이어짐 (test_area 는 꺼 둘 것)"
         )
     runs = github.call(f"/actions/workflows/{workflow_file(env)}/runs?per_page=100")["workflow_runs"]
     other = newer_run(runs, int(env["GITHUB_RUN_NUMBER"]), branch)
@@ -116,7 +116,7 @@ def workflow_file(env) -> str:
 def run(github, env, now: float) -> str:
     go, why = decide(github, env, now)
     if go:
-        # test_area 의 기본값이 true 라서 꼭 넘겨야 함
+        # 기본값도 false 지만, 시험장으로 새지 않게 늘 적어서 부름
         body = {"ref": env["GITHUB_REF"].removeprefix("refs/heads/"), "inputs": {"test_area": "false"}}
         github.call(f"/actions/workflows/{workflow_file(env)}/dispatches", body)
     return why

@@ -87,7 +87,7 @@ class 부를지_말지(unittest.TestCase):
     def test_다_기다렸으면_진짜_대회로_하나만_부름(self):
         github = self.ready()
         one(github)
-        # test_area 를 안 넘기면 기본값 true 라서 시험장만 돌게 됨
+        # 시험장으로 새지 않게 늘 false 를 적어서 부름
         self.assertEqual(github.dispatched, [{"ref": "main", "inputs": {"test_area": "false"}}])
 
     def test_타이머가_안_켜져_있으면_안_부르고_안내함(self):

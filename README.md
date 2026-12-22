@@ -41,7 +41,7 @@ Metaculus의 봇 대회(시즌 본 대회와 2주짜리 MiniBench)에 올라오�
 | `OPENROUTER_SPONSORED_KEY` | 주최 측이 지원한 키 | 선택 |
 | `ASKNEWS_CLIENT_ID`, `ASKNEWS_SECRET` | 뉴스 검색 | 선택 |
 
-그다음 Actions → metaculus-bot → Run workflow를 누릅니다. `test_area`를 켜 두면 점수와 상관없는 공식 시험장에만 냅니다.
+그다음 Actions → metaculus-bot → Run workflow를 누릅니다. 처음에는 `test_area`를 켜고 돌려 보십시오. 점수와 상관없는 공식 시험장에만 냅니다. 끄면(기본값) 진짜 대회에 냅니다.
 
 ### 30분마다 스스로 돌게 하기
 
@@ -49,7 +49,7 @@ GitHub의 예약 실행(`schedule`)은 늦거나 빠질 때가 많아 예비로�
 
 1. `Settings` → `Environments`에서 `tick` 환경을 엽니다. 없으면 `New environment`로 만듭니다.
 2. `Wait timer`를 켜고 `30`을 넣은 뒤 `Save protection rules`를 누릅니다.
-3. `Actions` → `metaculus-bot` → `Run workflow`에서 `test_area`를 끄고 실행합니다.
+3. `Actions` → `metaculus-bot` → `Run workflow`를 누르고, 나온 칸은 그대로 둔 채 초록 단추를 누릅니다.
 
 - 타이머가 꺼져 있으면 다음 실행을 부르지 않고 안내만 남기고 멈춥니다.
 - 실행이 겹치면 가장 늦게 시작한 것만 남아 줄은 늘 하나로 줄어듭니다.

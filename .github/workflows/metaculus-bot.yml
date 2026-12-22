@@ -12,9 +12,9 @@ on:
   workflow_dispatch:
     inputs:
       test_area:
-        description: "공식 시험장(bot-testing-area)에서만 돌려 봄. 처음 한 번 확인용"
+        description: "켜면 공식 시험장(bot-testing-area)에서만 돌려 봄. 점수와 상관없음"
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: read
