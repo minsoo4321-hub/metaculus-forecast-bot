@@ -72,6 +72,12 @@ def short(error: BaseException) -> str:
     return redact(f"{type(error).__name__}: {text[:200]}")
 
 
+def reasons(error: BaseException) -> str:
+    """질문 하나가 실패한 까닭. 공식 패키지가 오류를 겹겹이 싸므로 오류 이름만 뽑음 (글에는 예측값이 섞일 수 있음)."""
+    names = re.findall(r"\b[A-Z]\w*(?:Error|Exception|Timeout|ModelLeft|ModelBlocked)\b", str(error))
+    return ", ".join(dict.fromkeys([type(error).__name__, *names]))[:200]
+
+
 # ---------------------------------------------------------------- 돈 나가는 모델 막기
 
 
@@ -116,6 +122,7 @@ class Models:
         self.llms: dict[str, GeneralLlm] = {}
         self.pace = asyncio.Lock()
         self.last_call = 0.0
+        self.told: set = set()
 
     def tier(self) -> str | None:
         """지금 예측에 쓰게 될 구분 (sponsored, free, paid)."""
@@ -135,6 +142,28 @@ class Models:
                 llm.litellm_kwargs["base_url"] = os.environ["BOT_LLM_PROXY_URL"]  # 시험용
             self.llms[model] = llm
         return self.llms[model]
+
+    async def knock(self) -> None:
+        """지원 모델이 되는지 질문을 풀기 전에 한 번 물어보고, 안 되면 한 시간 동안 뺌.
+
+        지원이 없는데 있는 줄 알면 질문마다 막힌 통로를 두드리고, 무료 한도를 지원 받을 때처럼 많이 써 버림.
+        """
+        dead = self.state.data["dead"]
+        for tier, model in usable_models(self.config, self.state, "forecast"):
+            if tier != "sponsored":
+                return
+            if dead.get(model, 0) > time.time():
+                continue
+            self.state.add_call(tier)
+            try:
+                await self.llm(model).invoke("Reply with the single word OK.")
+                return
+            except Exception as error:
+                self.note_failure(tier, model, error)
+                same_door = [m for models in self.config["models"][tier].values() for m in models
+                             if m.split("/")[0] == model.split("/")[0]]
+                for name in [model] if getattr(error, "status_code", None) == 404 else same_door:
+                    dead[name] = max(dead.get(name, 0), time.time() + 3600)
 
     async def ask(self, purpose: str, prompt) -> str:
         errors = []
@@ -163,17 +192,19 @@ class Models:
     def note_failure(self, tier: str, model: str, error: Exception) -> None:
         status = getattr(error, "status_code", None)
         text = str(error).lower()
-        if isinstance(error, PaidModelBlocked) or status in (401, 402, 403, 404) or "not a valid model" in text:
-            hours = self.config["dead_model_hours"]
-            if self.state.data["dead"].get(model, 0) < time.time():
-                log.info(f"{model} 을(를) {hours}시간 동안 안 씀: {short(error)}")
-            self.state.data["dead"][model] = time.time() + hours * 3600
+        refused = isinstance(error, PaidModelBlocked) or status in (401, 402, 403, 404) or "not a valid model" in text
+        if refused:
+            self.state.data["dead"][model] = time.time() + self.config["dead_model_hours"] * 3600
         elif status == 429 and re.search(r"per[- ]day|daily", text):
             if tier == "free" and model.startswith("openrouter/"):  # 한도가 계정 하나로 묶여 있음
                 for _, other in usable_models(self.config, self.state, "forecast"):
                     if tier_of(other, self.config) == "free" and other.startswith("openrouter/"):
                         self.state.data["dead"][other] = self.next_utc_day()
             self.state.data["dead"][model] = self.next_utc_day()
+        if (model, status) not in self.told:  # 같은 까닭은 한 실행에 한 번만 적음
+            self.told.add((model, status))
+            rest = f", {self.config['dead_model_hours']}시간 동안 안 씀" if refused else ""
+            log.info(f"  {model} 실패{rest}: {short(error)}")
 
     @staticmethod
     def next_utc_day() -> float:
@@ -398,6 +429,8 @@ async def forecast_everything(config: dict, state: State, models: Models, client
             log.info(f"::warning::공식 패키지가 읽지 못한 질문 {question_id}")
             state.question_failed(question_id)
 
+    if todo:
+        await models.knock()
     bot = Bot(models, client)
     done = failed = 0
     for index, question in enumerate(todo):
@@ -416,7 +449,7 @@ async def forecast_everything(config: dict, state: State, models: Models, client
         if isinstance(result, BaseException):
             failed += 1
             state.question_failed(question.id_of_question)
-            log.info(f"  실패: {label}. 나머지는 계속함: {short(result)}")
+            log.info(f"  실패: {label}. 나머지는 계속함: {reasons(result)}")
         else:
             done += 1
             state.question_done(question.id_of_question)

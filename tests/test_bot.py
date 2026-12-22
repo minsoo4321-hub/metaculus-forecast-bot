@@ -140,6 +140,25 @@ class 값_고르기(unittest.TestCase):
             self.assertEqual(used, {("anthropic/claude-opus-5.5", f"Bearer {SPONSORED_KEY}"),
                                     ("anthropic/claude-haiku-5.5", f"Bearer {SPONSORED_KEY}")})
 
+    def test_지원_통로가_막혔으면_한_번만_두드리고_무료답게_아껴_씀(self):
+        """2026-12-22 첫 진짜 실행에서 겪은 일: 연결이 안 되는 통로를 질문마다 다시 두드림."""
+        closed = "http://127.0.0.1:9/v1"  # 아무도 안 받는 자리
+        for env, status in (({"BOT_LLM_PROXY_URL": closed}, 403), ({}, 403), ({}, 500)):
+            with self.subTest(env=env, status=status), Rig(**env) as rig:
+                rig.server.proxy_status = status
+                text = rig.bot()["text"]
+                self.assertEqual(len(rig.server.forecasts), 5, text)
+                self.assertEqual(text.count("(3번 물음)"), 5, text)
+                self.assertEqual(text.count("metaculus/gpt-6-sol 실패"), 1, text)
+                self.assertEqual(rig.state()["calls"], {"sponsored": 1, "free": 15})
+
+    def test_지원_통로가_되면_그대로_씀(self):
+        with Rig(many_binary(1)) as rig:
+            rig.server.proxy_status = 200
+            text = rig.bot()["text"]
+            self.assertIn("(5번 물음)", text)
+            self.assertEqual(rig.state()["calls"].get("free", 0), 0)
+
     def test_남의_예측값을_모델에게_안_넘김(self):
         with Rig() as rig:
             rig.bot()
@@ -261,6 +280,9 @@ class 비밀값(unittest.TestCase):
         with mock.patch.dict(os.environ, {"METACULUS_TOKEN": BOT_TOKEN}):
             self.assertEqual(common.redact(f"Token {BOT_TOKEN}!"), "Token ***!")
             self.assertNotIn(BOT_TOKEN, bot.short(RuntimeError(f"x {BOT_TOKEN}")))
+
+    def test_오류_글에_섞인_계정_번호도_가림(self):
+        self.assertEqual(common.redact('"user_id":"user_2abcDEF345678"'), '"user_id":"***"')
 
     def test_저장소에_열쇠처럼_생긴_값이_없음(self):
         for path in ROOT.rglob("*"):

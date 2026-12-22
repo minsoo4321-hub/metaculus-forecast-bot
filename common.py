@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -39,7 +40,7 @@ def redact(text: str) -> str:
     for name, value in os.environ.items():
         if any(word in name.upper() for word in SECRET_WORDS) and len(value) >= 8:
             text = text.replace(value, "***")
-    return text
+    return re.sub(r"\b(user|org)_\w{8,}", "***", text)  # OpenRouter 오류 글에 계정 번호가 섞여 나옴
 
 
 # ---------------------------------------------------------------- 상태 파일
