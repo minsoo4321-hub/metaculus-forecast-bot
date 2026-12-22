@@ -4,10 +4,9 @@
 name: metaculus-bot
 
 on:
-  # 시험장에서 한 번 확인한 뒤 아래 두 줄을 풀면 10분마다 돎.
-  # 질문이 3시간만 열려 있고 예약 실행은 자주 빠져서 촘촘하게 잡음. 비공개 저장소에서는 무료 시간이 금방 닳으니 켜지 말 것
-  # schedule:
-  #   - cron: "3,13,23,33,43,53 * * * *"
+  # 질문이 3시간만 열려 있고 예약 실행은 자주 빠져서 촘촘하게 잡음
+  schedule:
+    - cron: "3,13,23,33,43,53 * * * *"
   workflow_dispatch:
     inputs:
       test_area:
@@ -25,6 +24,8 @@ concurrency:
 
 jobs:
   bot:
+    # 예약 실행은 공개 저장소에서만 돎. 비공개에서는 건너뛰어 무료 시간이 안 닳음
+    if: github.event_name != 'schedule' || github.repository_visibility == 'public'
     runs-on: ubuntu-latest
     timeout-minutes: 70
     env:
@@ -38,6 +39,7 @@ jobs:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       BOT_TEST_AREA: ${{ inputs.test_area }}
       PYTHONIOENCODING: utf-8
+      REPO_VISIBILITY: ${{ github.repository_visibility }}
     steps:
       - uses: actions/checkout@v5
         with:
