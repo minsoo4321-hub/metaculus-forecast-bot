@@ -1,0 +1,19 @@
+name: key-check
+on:
+  push:
+    branches: [key-check]
+permissions: {}
+jobs:
+  names:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: |
+          echo "NAME actor: ${{ github.actor }}"
+          echo "NAME METACULUS_TOKEN: ${{ secrets.METACULUS_TOKEN != '' }}"
+          echo "NAME OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY != '' }}"
+          echo "NAME GENRANK_API_KEY: ${{ secrets.GENRANK_API_KEY != '' }}"
+          echo "HAS metac: secret ${{ contains(toJSON(secrets), 'metac') }} variable ${{ contains(toJSON(vars), 'metac') }}"
+          echo "HAS openr: secret ${{ contains(toJSON(secrets), 'openr') }} variable ${{ contains(toJSON(vars), 'openr') }}"
+          echo "HAS genr: secret ${{ contains(toJSON(secrets), 'genr') }} variable ${{ contains(toJSON(vars), 'genr') }}"
+          echo "HAS _key: secret ${{ contains(toJSON(secrets), '_key') }} variable ${{ contains(toJSON(vars), '_key') }}"
