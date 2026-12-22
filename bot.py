@@ -52,10 +52,6 @@ from forecasting_tools.data_models.questions import MultipleChoiceQuestion
 from forecasting_tools.forecast_bots.official_bots import template_bot_2026_fall as template
 from forecasting_tools.helpers.metaculus_client import ApiFilter, MetaculusClient
 
-PROXY_URLS = {
-    "https://llm-proxy.metaculus.com/proxy/openai/v1",
-    "https://llm-proxy.metaculus.com/proxy/anthropic",
-}
 PERCENTILES = [10, 20, 40, 60, 80, 90]
 
 
@@ -88,12 +84,9 @@ def block_paid_calls(config: dict) -> None:
     # 공식 틀은 이 키가 보이면 유료 모델을 기본값으로 고름. 아예 안 보이게 함
     for name in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "PERPLEXITY_API_KEY", "EXA_API_KEY"):
         os.environ.pop(name, None)
-    proxies = PROXY_URLS | {os.getenv("BOT_LLM_PROXY_URL", "")} - {""}
 
     def check(kwargs: dict) -> None:
         model = kwargs.get("model", "")
-        if kwargs.get("base_url") in proxies:
-            return  # Metaculus 가 내는 통로
         tier = tier_of(model, config)
         if tier == "free":
             return
@@ -131,39 +124,33 @@ class Models:
 
     def llm(self, model: str) -> GeneralLlm:
         if model not in self.llms:
-            llm = GeneralLlm(
+            self.llms[model] = GeneralLlm(
                 model=model,
                 allowed_tries=1,
                 temperature=None if "gpt-" in model else 0.3,
                 timeout=self.config["model_timeout_seconds"],
                 api_key=key_for(model),
             )
-            if model.startswith("metaculus/") and os.getenv("BOT_LLM_PROXY_URL"):
-                llm.litellm_kwargs["base_url"] = os.environ["BOT_LLM_PROXY_URL"]  # 시험용
-            self.llms[model] = llm
         return self.llms[model]
 
     async def knock(self) -> None:
-        """지원 모델이 되는지 질문을 풀기 전에 한 번 물어보고, 안 되면 한 시간 동안 뺌.
+        """지원 모델이 되는지 질문을 풀기 전에 한 번 물어보고, 안 되면 지원 모델을 한 시간 동안 다 뺌.
 
-        지원이 없는데 있는 줄 알면 질문마다 막힌 통로를 두드리고, 무료 한도를 지원 받을 때처럼 많이 써 버림.
+        지원금이 떨어졌는데 있는 줄 알면 무료 한도를 지원 받을 때처럼 많이 써 버림.
         """
         dead = self.state.data["dead"]
         for tier, model in usable_models(self.config, self.state, "forecast"):
             if tier != "sponsored":
                 return
-            if dead.get(model, 0) > time.time():
-                continue
             self.state.add_call(tier)
             try:
                 await self.llm(model).invoke("Reply with the single word OK.")
                 return
             except Exception as error:
                 self.note_failure(tier, model, error)
-                same_door = [m for models in self.config["models"][tier].values() for m in models
-                             if m.split("/")[0] == model.split("/")[0]]
-                for name in [model] if getattr(error, "status_code", None) == 404 else same_door:
+                for name in sum(self.config["models"][tier].values(), []):
                     dead[name] = max(dead.get(name, 0), time.time() + 3600)
+                return
 
     async def ask(self, purpose: str, prompt) -> str:
         errors = []
@@ -196,6 +183,7 @@ class Models:
         if refused:
             self.state.data["dead"][model] = time.time() + self.config["dead_model_hours"] * 3600
         elif status == 429 and re.search(r"per[- ]day|daily", text):
+            self.state.data["capped"] = self.state.data["day"]
             if tier == "free" and model.startswith("openrouter/"):  # 한도가 계정 하나로 묶여 있음
                 for _, other in usable_models(self.config, self.state, "forecast"):
                     if tier_of(other, self.config) == "free" and other.startswith("openrouter/"):
@@ -205,6 +193,10 @@ class Models:
             self.told.add((model, status))
             rest = f", {self.config['dead_model_hours']}시간 동안 안 씀" if refused else ""
             log.info(f"  {model} 실패{rest}: {short(error)}")
+
+    def capped(self) -> bool:
+        """오늘 무료 한도를 다 썼는지."""
+        return self.state.calls_left(self.config, "free") <= 0 or self.state.data.get("capped") == self.state.data["day"]
 
     @staticmethod
     def next_utc_day() -> float:
@@ -439,8 +431,8 @@ async def forecast_everything(config: dict, state: State, models: Models, client
             break
         tier = models.tier()
         if tier is None:
-            log.info(f"::error::쓸 수 있는 모델이 없어 질문 {len(todo) - index}개를 못 냄. README.md 의 '지원을 못 받으면' 참고")
-            return 1
+            log.info(f"::warning::쓸 수 있는 모델이 없어 질문 {len(todo) - index}개를 못 냄")
+            break
         times = predictions_for(models, tier, len(todo) - index)
         bot.predictions_per_research_report = times
         bot._structure_output_validation_samples = 2 if tier == "sponsored" else 1
@@ -456,6 +448,9 @@ async def forecast_everything(config: dict, state: State, models: Models, client
             log.info(f"  냄: {label} ({times}번 물음)")
         state.save()  # 도중에 끊겨도 센 것이 남게
     log.info(f"끝. 낸 질문 {done}개, 실패 {failed}개, 오늘 모델 호출 {state.data['calls']}")
+    if todo and models.tier() is None and not models.capped() and state.alert_due("no_model", 24):
+        log.info("::error::모델이 열쇠를 다 거절함. OPENROUTER_API_KEY 를 새로 만들어 넣어야 함")
+        return 1  # 실패 메일은 하루 한 번만. 한도를 다 쓴 날은 내일 저절로 풀리니 알리지 않음
     return 0
 
 

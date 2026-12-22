@@ -106,8 +106,6 @@ class 값_고르기(unittest.TestCase):
     def test_여러_번_물어_가운데값을_씀(self):
         with Rig(many_binary(1)) as rig:
             rig.server.binary_answers = [90, 20, 30]
-            rig.check()
-            rig.edit_state(dead={"metaculus/gpt-6-sol": time.time() + 9999})  # 지원을 못 받은 상태. 3번 물음
             rig.bot()
             self.assertEqual(rig.server.forecasts[0]["probability_yes"], 0.3)  # 평균이면 0.467
 
@@ -137,27 +135,17 @@ class 값_고르기(unittest.TestCase):
             text = rig.bot()["text"]
             self.assertEqual(len(rig.server.forecasts), 5, text)
             used = {(c["model"], c["auth"]) for c in rig.server.llm_calls if c["path"].startswith("/openrouter")}
-            self.assertEqual(used, {("anthropic/claude-opus-5.5", f"Bearer {SPONSORED_KEY}"),
-                                    ("anthropic/claude-haiku-5.5", f"Bearer {SPONSORED_KEY}")})
+            self.assertEqual(used, {(name, f"Bearer {SPONSORED_KEY}") for name in (
+                "anthropic/claude-opus-5.5", "anthropic/claude-haiku-5.5", "perplexity/sonar-pro")})
 
-    def test_지원_통로가_막혔으면_한_번만_두드리고_무료답게_아껴_씀(self):
-        """2026-12-22 첫 진짜 실행에서 겪은 일: 연결이 안 되는 통로를 질문마다 다시 두드림."""
-        closed = "http://127.0.0.1:9/v1"  # 아무도 안 받는 자리
-        for env, status in (({"BOT_LLM_PROXY_URL": closed}, 403), ({}, 403), ({}, 500)):
-            with self.subTest(env=env, status=status), Rig(**env) as rig:
-                rig.server.proxy_status = status
+    def test_지원금이_떨어지면_한_번만_확인하고_무료답게_아껴_씀(self):
+        for status in (402, 500):
+            with self.subTest(status=status), Rig(OPENROUTER_SPONSORED_KEY=SPONSORED_KEY) as rig:
+                rig.server.key_status = {"sponsored": status}
                 text = rig.bot()["text"]
                 self.assertEqual(len(rig.server.forecasts), 5, text)
                 self.assertEqual(text.count("(3번 물음)"), 5, text)
-                self.assertEqual(text.count("metaculus/gpt-6-sol 실패"), 1, text)
                 self.assertEqual(rig.state()["calls"], {"sponsored": 1, "free": 15})
-
-    def test_지원_통로가_되면_그대로_씀(self):
-        with Rig(many_binary(1)) as rig:
-            rig.server.proxy_status = 200
-            text = rig.bot()["text"]
-            self.assertIn("(5번 물음)", text)
-            self.assertEqual(rig.state()["calls"].get("free", 0), 0)
 
     def test_남의_예측값을_모델에게_안_넘김(self):
         with Rig() as rig:
@@ -223,13 +211,28 @@ class 돈(unittest.TestCase):
     def test_하루_한도를_안_넘고_모자라면_횟수를_줄여_더_많이_냄(self):
         limits = {"sponsored": 0, "free": 7, "paid": 0}
         with Rig(many_binary(9), {"max_calls_per_day": limits}) as rig:
-            text = rig.bot()["text"]
+            done = rig.bot()
+            text = done["text"]
+            self.assertEqual(done["code"], 0, text)  # 내일 저절로 풀리는 일이라 실패 메일을 안 보냄
             self.assertEqual(len(rig.server.llm_calls), 7)
             self.assertEqual(len(rig.server.forecasts), 7, text)  # 한 번씩만 물어 7개
             self.assertIn("질문 2개를 못 냄", text)
             self.assertEqual(rig.check()["run"], "false")  # 오늘은 더 못 하니 설치도 안 함
             rig.edit_state(day="2000-01-01")
             self.assertEqual(rig.check()["run"], "true")  # 날이 바뀌면 다시
+
+
+    def test_열쇠가_거절당하면_하루_한_번만_실패로_알리고_한도를_다_쓴_날은_안_알림(self):
+        for status, codes in ((401, [1, 0]), (429, [0, 0])):
+            with self.subTest(status=status), Rig(many_binary(1)) as rig:
+                rig.server.key_status = {"free": status}
+                got = []
+                for _ in codes:
+                    done = rig.bot()
+                    got.append(done["code"])
+                    rig.edit_state(dead={}, retry={}, capped="")  # 몇 시간 뒤
+                self.assertEqual(got, codes, rig.log)
+                self.assertEqual(rig.log.count("::error::"), sum(codes))
 
 
 class 가벼운_확인(unittest.TestCase):

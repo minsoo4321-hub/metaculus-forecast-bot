@@ -10,20 +10,19 @@
 
   "models": {
     "sponsored": {
-      "forecast": ["openrouter/anthropic/claude-opus-5.5", "metaculus/gpt-6-sol"],
-      "parse": ["openrouter/anthropic/claude-haiku-5.5", "metaculus/gpt-6-luna"],
-      "research": ["metaculus/gpt-5-search-api"]
+      "forecast": ["openrouter/anthropic/claude-opus-5.5"],
+      "parse": ["openrouter/anthropic/claude-haiku-5.5"],
+      "research": ["openrouter/perplexity/sonar-pro"]
     },
     "free": {
       "forecast": [
         "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
-        "openrouter/openai/gpt-oss-120b:free",
         "openrouter/openrouter/free",
         "groq/openai/gpt-oss-120b",
         "gemini/gemini-3.8-flash"
       ],
       "parse": [
-        "openrouter/openai/gpt-oss-120b:free",
+        "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
         "openrouter/openrouter/free",
         "groq/openai/gpt-oss-120b"
       ],

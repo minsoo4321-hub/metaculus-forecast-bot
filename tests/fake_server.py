@@ -72,7 +72,7 @@ class FakeServer:
         self.llm_calls: list[dict] = []
         self.broken_titles: tuple[str, ...] = ()  # 이 말이 든 질문은 모델이 500 을 냄
         self.fail_comments = 0  # 앞으로 몇 번 근거 글을 거절할지
-        self.proxy_status = 403  # Metaculus 가 내는 모델 통로. 기본은 지원 못 받은 상태
+        self.key_status: dict[str, int] = {}  # 열쇠마다 돌려줄 오류. 예: {"sponsored": 402}
         self.sloppy = False  # 모델이 정해진 마지막 줄 형식을 안 지킴
         self.binary_answers: list[int] = []
         self.lock = threading.Lock()
@@ -184,8 +184,10 @@ class FakeServer:
     def answer(self, path: str, body: dict, auth: str) -> tuple[int, dict]:
         prompt = body["messages"][-1]["content"]
         self.llm_calls.append({"path": path, "model": body["model"], "prompt": prompt, "auth": auth})
-        if path.startswith("/proxy") and self.proxy_status != 200:
-            return self.proxy_status, {"error": {"message": "no credits for this bot", "code": self.proxy_status}}
+        for part, status in self.key_status.items():
+            if part in auth:
+                message = "Rate limit exceeded: free-models-per-day" if status == 429 else "흉내 낸 거절"
+                return status, {"error": {"message": message, "code": status}}
         if any(title in prompt for title in self.broken_titles):
             return 500, {"error": {"message": "흉내 낸 고장", "code": 500}}
         text = self.parsed(prompt) if "convert the text to the following" in prompt else self.reasoned(prompt)

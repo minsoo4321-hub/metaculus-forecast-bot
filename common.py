@@ -107,8 +107,6 @@ class State:
 
 def tier_of(model: str, config: dict) -> str:
     """이 모델을 부르면 누구 돈이 나가는지. 모르는 것은 전부 paid 로 봄."""
-    if model.startswith("metaculus/"):
-        return "sponsored"
     if model.startswith("openrouter/"):
         if model.endswith(":free") or model == "openrouter/openrouter/free":
             return "free"
@@ -121,8 +119,6 @@ def tier_of(model: str, config: dict) -> str:
 
 def key_for(model: str) -> str | None:
     provider = model.split("/")[0]
-    if provider == "metaculus":
-        return os.getenv("METACULUS_TOKEN") or None
     if provider == "openrouter":
         if model.endswith(":free") or model == "openrouter/openrouter/free":
             return os.getenv("OPENROUTER_API_KEY") or os.getenv("OPENROUTER_SPONSORED_KEY") or None

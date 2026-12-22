@@ -36,7 +36,7 @@ class Rig:
             **keep, "PYTHONIOENCODING": "utf-8", "NO_PROXY": "*", "BOT_CONFIG": str(base / "config.json"),
             "BOT_STATE_DIR": str(base / "state"), "GITHUB_OUTPUT": str(self.output), "BOT_CHECK_WAIT": "0",
             "METACULUS_API_BASE_URL": f"{self.server.url}/api", "METACULUS_TOKEN": BOT_TOKEN,
-            "OPENROUTER_API_BASE": f"{self.server.url}/openrouter/v1", "BOT_LLM_PROXY_URL": f"{self.server.url}/proxy/v1",
+            "OPENROUTER_API_BASE": f"{self.server.url}/openrouter/v1",
             "OPENROUTER_API_KEY": FREE_KEY, **env,
         }
         self.env = {k: v for k, v in self.env.items() if v is not None}
