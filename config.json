@@ -1,7 +1,8 @@
 {
   "tournaments": [
     {"id": "minibench", "name": "MiniBench"},
-    {"id": 33121, "name": "2026 가을 시즌 본 대회", "ends": "2027-01-06"}
+    {"id": 33121, "name": "2026 가을 시즌 본 대회", "ends": "2027-01-06"},
+    {"id": 33232, "name": "2027 봄 시즌 본 대회"}
   ],
   "test_tournament": {"id": "bot-testing-area", "name": "공식 시험장"},
 
